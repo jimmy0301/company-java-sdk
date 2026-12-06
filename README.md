@@ -52,8 +52,8 @@ Import the BOM once, then add modules without versions:
 
 ## Build / release
 ```bash
-./mvnw clean verify                   # requires JDK 21
-./mvnw install                        # local repo
-./mvnw -Drevision=1.0.0 deploy        # needs nexus-releases / nexus-snapshots in ~/.m2/settings.xml
+mvn clean verify                   # requires JDK 21
+mvn install                        # local repo
+mvn -Drevision=1.0.0 deploy        # needs nexus-releases / nexus-snapshots in ~/.m2/settings.xml
 ```
 Replace the placeholder Nexus URLs in the root `pom.xml` `distributionManagement`. There is no CI pipeline yet.
