@@ -35,6 +35,9 @@ Failures thrown by Spring Security's own filters (before the request reaches a c
 ### `ExceptionStatusMapper`
 Decides the status for an `SdkException`. The default (`DefaultExceptionStatusMapper`) does not pass a downstream's status on to your callers: for failures calling another service, a downstream 503 gives 503, 504 gives 504, and everything else (401, 403, 404, 500...) gives 502, so a downstream 401 cannot make a frontend think the user's session expired. Without a downstream status it uses the error type (pool exhausted 503, timeout 504, other 502). Provide your own implementation to change this, e.g. to return 404 for `ADO_NOT_FOUND`.
 
+### `TraceIdFilter` and `RequestLoggingFilter`
+Servlet filters (`OncePerRequestFilter`), ordered before Spring Security. `TraceIdFilter(mdcKey, headerName)` sets the MDC trace id used by the error responses; `RequestLoggingFilter(logBody, maxBodyChars, maskFields, excludePaths)` logs method, path, status and time per request, and optionally masked request bodies at DEBUG. Without Spring Boot, register them yourself. Details and settings: [`sdk-web-spring-boot-starter`](../starters/sdk-web-spring-boot-starter/README.md).
+
 ### Extending the handler
 To answer more exceptions in the same format, either add your own `@RestControllerAdvice` with `@Order(Ordered.HIGHEST_PRECEDENCE)` (without it the built-in catch-all may win), or subclass `GlobalExceptionHandler`, register the subclass as a bean (the built-in one then backs off) and use `respond(status, code, message, details)`, which also fills in the `traceId`:
 ```java

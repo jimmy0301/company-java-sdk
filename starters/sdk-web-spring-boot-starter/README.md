@@ -48,36 +48,30 @@ Other cases:
 - `@Valid` failures: 400, `code` `VALIDATION_FAILED`, `details` lists each field.
 - Unexpected exceptions: 500, fixed message; the real cause is only in the logs.
 - `IllegalArgumentException` is a 500. Throw `BadRequestException` for bad client input.
-- `traceId` is read from the MDC key `traceId`. Your service has to put it there (tracing library or your own filter); without it the field is omitted.
+- `traceId` is filled in by the built-in `TraceIdFilter` (see below).
 
-### Put a traceId into the MDC
-The handler only reads the trace id from the [MDC](https://www.slf4j.org/manual.html#mdc) (a per-thread map from SLF4J); something must put it there. If you already use a tracing library such as Micrometer Tracing, it does this for you. Otherwise a small filter is enough:
-```java
-@Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
-public class TraceIdFilter extends OncePerRequestFilter {
+### Trace id and request logging
+The starter registers two servlet filters, both before Spring Security so rejected requests are covered too.
 
-    private static final String HEADER = "X-Trace-Id";
+**`TraceIdFilter`** (on by default) puts a trace id into the [MDC](https://www.slf4j.org/manual.html#mdc) (a per-thread map from SLF4J) under `trace-id-key` and echoes it in the `X-Trace-Id` response header. Error responses read the id from there. The id is taken from the request header only if it is up to 64 letters, digits, `.`, `-` or `_` (callers are untrusted, and it ends up in logs); otherwise a UUID is generated. If a tracing library already put a value under that key, it is kept. Add `%X{traceId}` to your log pattern to see it in every line.
 
-    @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-            throws ServletException, IOException {
-        String incoming = request.getHeader(HEADER);
-        String traceId = incoming != null && !incoming.isBlank() ? incoming : UUID.randomUUID().toString();
-        MDC.put("traceId", traceId);
-        response.setHeader(HEADER, traceId);
-        try {
-            chain.doFilter(request, response);
-        } finally {
-            MDC.remove("traceId");   // threads are reused, so always clean up
-        }
-    }
-}
+**`RequestLoggingFilter`** (on by default) logs one INFO line per request after it finishes: method, path, status, time. Query strings and headers are never logged. Request bodies are logged only if you turn them on, at DEBUG (set the logger `com.company.sdk.web.RequestLoggingFilter` to DEBUG), for JSON, XML, text and form content, cut to `max-body-length`, with values of fields named like `password`, `token`, `secret` or `authorization` (plus your `mask-fields`) replaced by `***`. Masking goes by field name only, so use body logging for troubleshooting, not by default in production. A body is only available if the application read it; a request rejected before that has none. `/actuator/**` is excluded by default.
+
+```yaml
+company:
+  sdk:
+    web:
+      trace-id-filter:
+        enabled: true
+        header: X-Trace-Id
+      request-logging:
+        enabled: true
+        body: false
+        max-body-length: 1024
+        mask-fields: [idNumber]
+        exclude-paths: [/actuator/**, /internal/**]
 ```
-- The key must match `company.sdk.web.trace-id-key` (default `traceId`).
-- To print it in every log line, add `%X{traceId}` to your log pattern, e.g. `logging.pattern.level: "%5p [%X{traceId}]"`.
-- A trace id taken from a request header comes from the caller: accept it only from callers you trust, or limit its length and characters, because it ends up in your logs and responses.
-- The MDC does not follow `@Async` or other threads you start; copy the value over yourself if you need it there.
+Define your own `TraceIdFilter` or `RequestLoggingFilter` bean to replace either one.
 
 ### Change a status
 Define an `ExceptionStatusMapper` bean; the default one then backs off. For example, return 404 when Azure DevOps says not found:
@@ -96,6 +90,7 @@ company:
     web:
       enabled: true      # set false to turn it off
       trace-id-key: traceId   # MDC key copied into error responses
+      # trace-id-filter and request-logging: see "Trace id and request logging"
 ```
 It is skipped outside servlet web applications. Define your own `ExceptionStatusMapper` bean to change statuses, or your own `GlobalExceptionHandler` bean to replace the handler. If your project already has a `@RestControllerAdvice`, check that the two do not handle the same exceptions.
 

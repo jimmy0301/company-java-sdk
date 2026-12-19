@@ -55,4 +55,43 @@ class WebAutoConfigurationTest {
                 .run(ctx -> assertThat(ctx.getBean(ExceptionStatusMapper.class))
                         .isInstanceOf(DefaultExceptionStatusMapper.class));
     }
+
+    @Test
+    void registersBothFiltersByDefault() {
+        new WebApplicationContextRunner()
+                .withConfiguration(cfg)
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(com.company.sdk.web.TraceIdFilter.class);
+                    assertThat(ctx).hasSingleBean(com.company.sdk.web.RequestLoggingFilter.class);
+                });
+    }
+
+    @Test
+    void filtersCanBeSwitchedOffSeparately() {
+        new WebApplicationContextRunner()
+                .withConfiguration(cfg)
+                .withPropertyValues(
+                        "company.sdk.web.trace-id-filter.enabled=false",
+                        "company.sdk.web.request-logging.enabled=false")
+                .run(ctx -> {
+                    assertThat(ctx).doesNotHaveBean(com.company.sdk.web.TraceIdFilter.class);
+                    assertThat(ctx).doesNotHaveBean(com.company.sdk.web.RequestLoggingFilter.class);
+                });
+    }
+
+    @Test
+    void bindsRequestLoggingProperties() {
+        new WebApplicationContextRunner()
+                .withConfiguration(cfg)
+                .withPropertyValues(
+                        "company.sdk.web.request-logging.body=true",
+                        "company.sdk.web.request-logging.mask-fields=idNumber,cardNo",
+                        "company.sdk.web.request-logging.exclude-paths=/health,/internal/**")
+                .run(ctx -> {
+                    WebProperties p = ctx.getBean(WebProperties.class);
+                    assertThat(p.getRequestLogging().isBody()).isTrue();
+                    assertThat(p.getRequestLogging().getMaskFields()).containsExactly("idNumber", "cardNo");
+                    assertThat(p.getRequestLogging().getExcludePaths()).containsExactly("/health", "/internal/**");
+                });
+    }
 }

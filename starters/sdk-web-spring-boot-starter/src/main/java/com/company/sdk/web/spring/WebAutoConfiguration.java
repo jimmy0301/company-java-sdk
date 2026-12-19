@@ -32,4 +32,20 @@ public class WebAutoConfiguration {
     public GlobalExceptionHandler sdkGlobalExceptionHandler(ExceptionStatusMapper mapper, WebProperties properties) {
         return new GlobalExceptionHandler(mapper, properties.getTraceIdKey());
     }
+
+    @Bean
+    @ConditionalOnMissingBean(com.company.sdk.web.TraceIdFilter.class)
+    @ConditionalOnProperty(prefix = "company.sdk.web.trace-id-filter", name = "enabled", matchIfMissing = true)
+    public com.company.sdk.web.TraceIdFilter sdkTraceIdFilter(WebProperties p) {
+        return new com.company.sdk.web.TraceIdFilter(p.getTraceIdKey(), p.getTraceIdFilter().getHeader());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(com.company.sdk.web.RequestLoggingFilter.class)
+    @ConditionalOnProperty(prefix = "company.sdk.web.request-logging", name = "enabled", matchIfMissing = true)
+    public com.company.sdk.web.RequestLoggingFilter sdkRequestLoggingFilter(WebProperties p) {
+        WebProperties.RequestLogging l = p.getRequestLogging();
+        return new com.company.sdk.web.RequestLoggingFilter(
+                l.isBody(), l.getMaxBodyLength(), l.getMaskFields(), l.getExcludePaths());
+    }
 }
