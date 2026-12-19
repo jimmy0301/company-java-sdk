@@ -35,6 +35,24 @@ Failures thrown by Spring Security's own filters (before the request reaches a c
 ### `ExceptionStatusMapper`
 Decides the status for an `SdkException`. The default (`DefaultExceptionStatusMapper`) does not pass a downstream's status on to your callers: for failures calling another service, a downstream 503 gives 503, 504 gives 504, and everything else (401, 403, 404, 500...) gives 502, so a downstream 401 cannot make a frontend think the user's session expired. Without a downstream status it uses the error type (pool exhausted 503, timeout 504, other 502). Provide your own implementation to change this, e.g. to return 404 for `ADO_NOT_FOUND`.
 
+### Extending the handler
+To answer more exceptions in the same format, either add your own `@RestControllerAdvice` with `@Order(Ordered.HIGHEST_PRECEDENCE)` (without it the built-in catch-all may win), or subclass `GlobalExceptionHandler`, register the subclass as a bean (the built-in one then backs off) and use `respond(status, code, message, details)`, which also fills in the `traceId`:
+```java
+@RestControllerAdvice
+public class AppExceptionHandler extends GlobalExceptionHandler {
+
+    public AppExceptionHandler(ExceptionStatusMapper mapper, WebProperties props) {
+        super(mapper, props.getTraceIdKey());
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleLock(OptimisticLockingFailureException e) {
+        return respond(409, "CONCURRENT_UPDATE", "The data was changed by someone else", null);
+    }
+}
+```
+`WebProperties` comes from the starter; without it, pass the trace id key yourself.
+
 Without Spring Boot, register the handler yourself: `new GlobalExceptionHandler(mapper, "traceId")` as a bean or `@Import`.
 
 Back to the [module index](../README.md).

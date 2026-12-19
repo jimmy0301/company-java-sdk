@@ -130,7 +130,13 @@ public class GlobalExceptionHandler {
         return respond(400, "VALIDATION_FAILED", "Request validation failed", details);
     }
 
-    private ResponseEntity<ErrorResponse> respond(
+    /**
+     * Builds the standard error response and fills in the trace id from the MDC. Subclasses use it for the exceptions
+     * they add, so every error leaves through the same door.
+     *
+     * @param details field-level problems, or {@code null}
+     */
+    protected ResponseEntity<ErrorResponse> respond(
             int status, String code, String message, List<ErrorResponse.Detail> details) {
         String traceId = traceIdKey == null ? null : MDC.get(traceIdKey);
         return ResponseEntity.status(status).body(ErrorResponse.of(code, message, details, traceId));

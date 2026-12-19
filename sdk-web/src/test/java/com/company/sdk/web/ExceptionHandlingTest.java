@@ -180,4 +180,37 @@ class ExceptionHandlingTest {
         MockMvc custom = build(e -> 418);
         custom.perform(get("/api/404")).andExpect(status().is(418));
     }
+
+    static class ExtendedHandler extends GlobalExceptionHandler {
+        ExtendedHandler() {
+            super(new DefaultExceptionStatusMapper(), "traceId");
+        }
+
+        @org.springframework.web.bind.annotation.ExceptionHandler(UnsupportedOperationException.class)
+        public org.springframework.http.ResponseEntity<com.company.sdk.core.ErrorResponse> handleUnsupported(
+                UnsupportedOperationException e) {
+            return respond(501, "NOT_IMPLEMENTED", "Not implemented", null);
+        }
+    }
+
+    @RestController
+    static class UnsupportedController {
+        @GetMapping("/unsupported")
+        String unsupported() {
+            throw new UnsupportedOperationException("internal detail");
+        }
+    }
+
+    @Test
+    void subclassCanReuseRespondAndKeepsTraceIdAndBuiltInHandlers() throws Exception {
+        MockMvc ext = MockMvcBuilders.standaloneSetup(new UnsupportedController(), new TestController())
+                .setControllerAdvice(new ExtendedHandler())
+                .build();
+        MDC.put("traceId", "t-1");
+        ext.perform(get("/unsupported"))
+                .andExpect(status().is(501))
+                .andExpect(jsonPath("$.code").value("NOT_IMPLEMENTED"))
+                .andExpect(jsonPath("$.traceId").value("t-1"));
+        ext.perform(get("/api/404")).andExpect(status().isNotFound());
+    }
 }
