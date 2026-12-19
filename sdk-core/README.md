@@ -40,6 +40,9 @@ A downstream status does not decide our status: that is the job of the web layer
 
 `ErrorResponse` is the one error body: `code`, `message`, `details` (field errors), `traceId`, `timestamp`; null fields are left out of the JSON. `Result<T>` is unchanged and is no longer used for errors.
 
+### `BodyMasker`
+Masks the values of sensitive fields (password, token, secret, api key, authorization..., plus names you add) in JSON or form-encoded text before logging: `new BodyMasker(List.of("idNumber")).mask(text)`. By field name only; other sensitive data is not detected. Used by the HTTP client's and the web filter's body logging.
+
 ### Extending exceptions
 **A one-off business error**: use `ApiException` with an ad-hoc code, no new class needed.
 ```java

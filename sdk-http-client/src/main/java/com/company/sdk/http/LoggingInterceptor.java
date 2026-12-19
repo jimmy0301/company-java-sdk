@@ -1,9 +1,8 @@
 package com.company.sdk.http;
 
+import com.company.sdk.core.BodyMasker;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,13 +20,9 @@ public class LoggingInterceptor implements HttpInterceptor {
 
     static final int DEFAULT_MAX_BODY_CHARS = 1024;
 
-    private static final String SENSITIVE =
-            "password|passwd|pwd|secret|client_?secret|token|access_?token|refresh_?token|id_?token|api_?key|apikey|authorization|pat|credentials?";
-
     private final boolean logRequestBody;
     private final int maxBodyChars;
-    private final Pattern jsonField;
-    private final Pattern formField;
+    private final BodyMasker masker;
 
     public LoggingInterceptor() {
         this(false, DEFAULT_MAX_BODY_CHARS);
@@ -44,17 +39,7 @@ public class LoggingInterceptor implements HttpInterceptor {
     public LoggingInterceptor(boolean logRequestBody, int maxBodyChars, List<String> extraMaskedFields) {
         this.logRequestBody = logRequestBody;
         this.maxBodyChars = Math.max(0, maxBodyChars);
-        StringBuilder names = new StringBuilder(SENSITIVE);
-        if (extraMaskedFields != null) {
-            for (String f : extraMaskedFields) {
-                if (f != null && !f.isBlank()) {
-                    names.append('|').append(Pattern.quote(f.strip()));
-                }
-            }
-        }
-        this.jsonField = Pattern.compile(
-                "(\"(?:" + names + ")\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"", Pattern.CASE_INSENSITIVE);
-        this.formField = Pattern.compile("((?:^|&)(?:" + names + ")=)[^&]*", Pattern.CASE_INSENSITIVE);
+        this.masker = new BodyMasker(extraMaskedFields);
     }
 
     @Override
@@ -90,17 +75,13 @@ public class LoggingInterceptor implements HttpInterceptor {
     private static boolean isTextual(HttpRequest request) {
         for (var e : request.headers().entrySet()) {
             if (e.getKey().equalsIgnoreCase("Content-Type")) {
-                List<String> values = e.getValue();
-                String v = values.isEmpty() ? "" : values.get(0).toLowerCase(Locale.ROOT);
-                return v.contains("json") || v.contains("xml") || v.startsWith("text/")
-                        || v.contains("x-www-form-urlencoded");
+                return !e.getValue().isEmpty() && BodyMasker.isTextual(e.getValue().get(0));
             }
         }
         return false;
     }
 
     String redact(String text) {
-        String r = jsonField.matcher(text).replaceAll("$1\"***\"");
-        return formField.matcher(r).replaceAll("$1***");
+        return masker.mask(text);
     }
 }
