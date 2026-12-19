@@ -25,9 +25,10 @@ A `@RestControllerAdvice` that turns every exception into the same `ErrorRespons
 | Bean validation (`@Valid`) | 400 | `VALIDATION_FAILED`, with `details` per field |
 | Unreadable request body | 400 | `MALFORMED_REQUEST_BODY` |
 | Spring MVC errors (404, 405, 415...) | their own status | `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, else `HTTP_<status>` |
+| Spring Security `AccessDeniedException` / `AuthenticationException` thrown inside a controller call (e.g. `@PreAuthorize`) | 403 / 401 | `FORBIDDEN` / `UNAUTHENTICATED`, fixed message |
 | Anything else | 500 | `INTERNAL_ERROR`, fixed message |
 
-Only `userMessage()` is returned. Technical messages, causes and downstream response bodies stay in the logs (ERROR with stack trace for 5xx, WARN without for 4xx). `traceId` is read from the MDC key `traceId` and left out if absent.
+Failures thrown by Spring Security's own filters (before the request reaches a controller) never reach this handler; configure its `AuthenticationEntryPoint` and `AccessDeniedHandler` if you want them in the same format. Only `userMessage()` is returned. Technical messages, causes and downstream response bodies stay in the logs (ERROR with stack trace for 5xx, WARN without for 4xx). `traceId` is read from the MDC key `traceId` and left out if absent.
 
 **`IllegalArgumentException` is no longer treated as a 400**: it usually signals a bug, so it is a 500. Throw `BadRequestException` for bad client input.
 

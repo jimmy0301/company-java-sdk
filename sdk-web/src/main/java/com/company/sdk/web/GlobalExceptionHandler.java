@@ -1,7 +1,9 @@
 package com.company.sdk.web;
 
 import com.company.sdk.core.ErrorResponse;
+import com.company.sdk.core.ForbiddenException;
 import com.company.sdk.core.SdkException;
+import com.company.sdk.core.UnauthorizedException;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -25,6 +27,10 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    // Matched by class name so sdk-web does not depend on Spring Security.
+    private static final String ACCESS_DENIED = "org.springframework.security.access.AccessDeniedException";
+    private static final String AUTHENTICATION = "org.springframework.security.core.AuthenticationException";
 
     private final ExceptionStatusMapper statusMapper;
     private final String traceIdKey;
@@ -71,9 +77,21 @@ public class GlobalExceptionHandler {
         return respond(400, "MALFORMED_REQUEST_BODY", "Request body is missing or malformed", null);
     }
 
-    /** Spring MVC's own errors (404, 405, 415...) keep their status; anything else is an unexpected 500. */
+    /**
+     * Spring Security's authorization and authentication failures (for example from {@code @PreAuthorize}) become 403
+     * and 401; Spring MVC's own errors (404, 405, 415...) keep their status; anything else is an unexpected 500.
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleOther(Exception e) {
+        if (isInstanceOf(e, ACCESS_DENIED)) {
+            log.warn("FORBIDDEN -> HTTP 403: {}", e.getMessage());
+            return respond(403, ForbiddenException.DEFAULT.code(), ForbiddenException.DEFAULT.defaultMessage(), null);
+        }
+        if (isInstanceOf(e, AUTHENTICATION)) {
+            log.warn("UNAUTHENTICATED -> HTTP 401: {}", e.getMessage());
+            return respond(
+                    401, UnauthorizedException.DEFAULT.code(), UnauthorizedException.DEFAULT.defaultMessage(), null);
+        }
         if (e instanceof org.springframework.web.ErrorResponse spring) {
             int status = spring.getStatusCode().value();
             HttpStatus known = HttpStatus.resolve(status);
@@ -96,6 +114,15 @@ public class GlobalExceptionHandler {
         }
         log.error("Unhandled exception -> HTTP 500", e);
         return respond(500, "INTERNAL_ERROR", "An unexpected error occurred", null);
+    }
+
+    private static boolean isInstanceOf(Throwable e, String className) {
+        for (Class<?> c = e.getClass(); c != null; c = c.getSuperclass()) {
+            if (c.getName().equals(className)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ResponseEntity<ErrorResponse> validationFailed(List<ErrorResponse.Detail> details) {
