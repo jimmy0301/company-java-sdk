@@ -2,6 +2,7 @@ package com.company.sdk.azuredevops;
 
 import com.company.sdk.http.HttpClient;
 import com.company.sdk.http.HttpRequest;
+import com.company.sdk.http.HttpStatusException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -10,6 +11,8 @@ import java.util.Map;
 
 /** Builds authenticated GET requests for the Azure DevOps REST API. Package-private plumbing. */
 final class AzureDevOpsHttp {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AzureDevOpsHttp.class);
 
     private final HttpClient http;
     private final AzureDevOpsConfig config;
@@ -20,6 +23,18 @@ final class AzureDevOpsHttp {
         this.config = config;
         this.authorization = "Basic "
                 + Base64.getEncoder().encodeToString((":" + config.pat()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Single choke point: converts non-2xx answers into {@link AzureDevOpsException}. Other failures pass through. */
+    private <T> com.company.sdk.http.HttpResponse<T> call(HttpRequest request, Class<T> type) {
+        try {
+            return http.execute(request, type);
+        } catch (HttpStatusException e) {
+            AzureDevOpsError error = AzureDevOpsError.parse(e.bodyAsString(), http.jsonCodec());
+            AzureDevOpsException converted = new AzureDevOpsException(e, error);
+            log.debug("Azure DevOps error {} type={} message={}", e.statusCode(), converted.upstreamType(), converted.upstreamMessage());
+            throw converted;
+        }
     }
 
     /** Percent-encodes one path segment (spaces become %20, not +). */
@@ -39,13 +54,13 @@ final class AzureDevOpsHttp {
     }
 
     <T> T json(String path, Map<String, String> query, Class<T> type) {
-        return http.execute(request(config.baseUrl(), path, query, "application/json"), type)
+        return call(request(config.baseUrl(), path, query, "application/json"), type)
                 .body();
     }
 
     /** GET with an explicit api-version (preview endpoints such as work item comments). */
     <T> T json(String path, Map<String, String> query, Class<T> type, String apiVersion) {
-        return http.execute(request(config.baseUrl(), path, query, "application/json", apiVersion), type)
+        return call(request(config.baseUrl(), path, query, "application/json", apiVersion), type)
                 .body();
     }
 
@@ -59,21 +74,21 @@ final class AzureDevOpsHttp {
                 .query("api-version", config.apiVersion())
                 .body(http.jsonCodec().toJson(body))
                 .build();
-        return http.execute(post, type).body();
+        return call(post, type).body();
     }
 
     <T> T releaseJson(String path, Map<String, String> query, Class<T> type) {
-        return http.execute(request(config.releaseBaseUrl(), path, query, "application/json"), type)
+        return call(request(config.releaseBaseUrl(), path, query, "application/json"), type)
                 .body();
     }
 
     byte[] bytes(String path, Map<String, String> query) {
-        return http.execute(request(config.baseUrl(), path, query, "application/octet-stream"), byte[].class)
+        return call(request(config.baseUrl(), path, query, "application/octet-stream"), byte[].class)
                 .body();
     }
 
     String text(String path, Map<String, String> query) {
-        return http.execute(request(config.baseUrl(), path, query, "text/plain"), String.class)
+        return call(request(config.baseUrl(), path, query, "text/plain"), String.class)
                 .body();
     }
 

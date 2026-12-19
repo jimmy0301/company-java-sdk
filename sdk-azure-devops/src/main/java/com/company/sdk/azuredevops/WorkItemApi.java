@@ -27,7 +27,7 @@ public class WorkItemApi {
         this.http = http;
     }
 
-    /** One work item with its relations (links). Throws {@code HttpStatusException} (404) if it does not exist. */
+    /** One work item with its relations (links). Throws {@link AzureDevOpsException} (404) if it does not exist. */
     public WorkItem get(int id) {
         return http.json("/wit/workitems/" + id, query("$expand", "relations"), WorkItem.class);
     }

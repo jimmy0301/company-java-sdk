@@ -83,7 +83,28 @@ Release release = ado.releases().get(5);                                    // e
 ```
 
 ## Errors
-Failures surface as the `sdk-http-client` exceptions: `HttpStatusException` for 401/403/404 and other non-2xx, `HttpClientException` for connection problems.
+A non-2xx answer from Azure DevOps is converted into `AzureDevOpsException` (an `OutboundException`, see [`sdk-core`](../sdk-core/README.md)):
+
+| Azure status | Error code |
+|---|---|
+| 404 | `ADO_NOT_FOUND` |
+| 401, 403 | `ADO_AUTH_FAILED` |
+| 429 | `ADO_RATE_LIMITED` |
+| other | `ADO_REQUEST_FAILED` |
+
+`downstreamStatusCode()` is Azure's status. `upstreamMessage()` and `upstreamType()` hold what Azure put in its error body (when it is JSON; a non-JSON body gives `null`, long text is cut to 500 characters). They are for logs: `userMessage()` is a fixed, safe text. The error body format was written from general knowledge of Azure DevOps and has not been checked against live responses, so treat those two fields as best effort. Connection, timeout and TLS problems are thrown as the `sdk-http-client` exceptions.
+
+By default our API answers 502 for any Azure failure. To return something else, translate it in your service:
+```java
+try {
+    return ado.pullRequests().get(repo, id);
+} catch (AzureDevOpsException e) {
+    if ("ADO_NOT_FOUND".equals(e.errorCode().code())) {
+        throw new ResourceNotFoundException("PR_NOT_FOUND", "Pull request not found");
+    }
+    throw e;
+}
+```
 
 ## Not included yet
 Editing or resolving PR threads, WIQL search, work item writes, triggering builds or releases, rate-limit handling, continuation-token paging for build and PR lists (use `top`/`skip`).

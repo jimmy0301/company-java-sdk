@@ -15,6 +15,12 @@
   <description>Framework-free utilities, exceptions and result types.</description>
 
   <dependencies>
+    <!-- optional: only for @JsonInclude on ErrorResponse; ignored at runtime when Jackson is absent -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-annotations</artifactId>
+      <optional>true</optional>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>

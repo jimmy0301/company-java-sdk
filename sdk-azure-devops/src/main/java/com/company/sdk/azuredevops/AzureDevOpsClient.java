@@ -3,9 +3,9 @@ package com.company.sdk.azuredevops;
 import com.company.sdk.http.HttpClient;
 
 /**
- * Azure DevOps Services client. Read-only except {@link PullRequestApi#createThread} and {@link PullRequestApi#reply}. Authenticates with a PAT (Basic auth). Errors surface as the
- * {@code sdk-http-client} exceptions: {@code HttpStatusException} for non-2xx (401/403/404...), {@code
- * HttpClientException} for connection problems. Create one instance and share it; the {@link HttpClient} you pass in
+ * Azure DevOps Services client. Read-only except {@link PullRequestApi#createThread} and {@link PullRequestApi#reply}. Authenticates with a PAT (Basic auth). Non-2xx answers
+ * surface as {@link AzureDevOpsException} (404, 401/403, 429...); connection, timeout and TLS problems as the {@code
+ * sdk-http-client} exceptions. Create one instance and share it; the {@link HttpClient} you pass in
  * is not closed by this class.
  */
 public final class AzureDevOpsClient {

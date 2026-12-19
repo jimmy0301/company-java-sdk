@@ -6,10 +6,10 @@ Multi-module Maven common library for internal teams (Java 21, Spring Boot 4.2.0
 | Module | What it is | Docs |
 |---|---|---|
 | `sdk-bom` | Bill of Materials: one import aligns all module versions | [README](sdk-bom/README.md) |
-| `sdk-core` | Framework-free basics (`Result`) | [README](sdk-core/README.md) |
+| `sdk-core` | Framework-free basics (`Result`, exceptions, `ErrorResponse`) | [README](sdk-core/README.md) |
 | `sdk-http-client` | HTTP client on Apache HttpClient 5: pooling, timeouts, interceptors, JSON, opt-in retry | [README](sdk-http-client/README.md) |
 | `sdk-azure-devops` | Azure DevOps Services client: repositories, PRs and comments, files, builds, releases, work items | [README](sdk-azure-devops/README.md) |
-| `sdk-web` | Spring Web building blocks (`GlobalExceptionHandler`) | [README](sdk-web/README.md) |
+| `sdk-web` | Spring Web building blocks (`GlobalExceptionHandler`, `ExceptionStatusMapper`) | [README](sdk-web/README.md) |
 | `sdk-http-client-spring-boot-starter` | Auto-configures `HttpClient` from `company.sdk.http-client.*` | [README](starters/sdk-http-client-spring-boot-starter/README.md) |
 | `sdk-azure-devops-spring-boot-starter` | Auto-configures `AzureDevOpsClient` from `company.sdk.azure-devops.*` | [README](starters/sdk-azure-devops-spring-boot-starter/README.md) |
 | `sdk-web-spring-boot-starter` | Registers the exception handler in servlet apps | [README](starters/sdk-web-spring-boot-starter/README.md) |
@@ -48,6 +48,7 @@ Import the BOM once, then add modules without versions:
 ## Development
 - Lombok (`provided` scope, version aligned with Spring Boot 4.2.0) is available in every module and is not passed on to consumers. Config is in `lombok.config`. Prefer records for immutable data; use Lombok for mutable classes such as `@ConfigurationProperties`.
 - Architecture decisions are recorded in [`decisions/`](decisions/); the original design discussion is in [`docs/`](docs/chatgpt-java-sdk-design-discussion.md).
+- Exceptions: one `SdkException` base with an error code and a safe `userMessage()`; failures calling others are `OutboundException`s, our own API errors are `ApiException`s. Libraries only describe errors; the web layer picks the HTTP status. See [`decisions/0006`](decisions/0006-exception-model.md).
 - When you add a module: register it in the root `pom.xml` and `sdk-bom`, write its README, and add a row to the table above.
 
 ## Build / release

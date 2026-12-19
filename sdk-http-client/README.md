@@ -63,22 +63,34 @@ HttpClient client = new ApacheHttpClient(config, List.of(new LoggingInterceptor(
 | maxRetries / retryBackoff | 0 / 200 ms |
 
 ## Error handling
-| Situation | Exception |
-|---|---|
-| Non-2xx response | `HttpStatusException`: `statusCode()`, `response().headers()`, `bodyAsString()` (error codes are often in the body) |
-| Timeout | `HttpTimeoutException` |
-| Connection / DNS / I/O failure | `HttpClientException` (the parent of the two above) |
+Every failure is a `HttpClientException` (an `OutboundException` from [`sdk-core`](../sdk-core/README.md)) with an error code, a technical message (`getMessage()`: method and URL without the query string) and a safe `userMessage()`.
+
+| Situation | Exception | Error code |
+|---|---|---|
+| Non-2xx response | `HttpStatusException` (`statusCode()`, `downstreamStatusCode()`, `bodyAsString()`) | `HTTP_BAD_GATEWAY` / `HTTP_SERVICE_UNAVAILABLE` / `HTTP_GATEWAY_TIMEOUT` for 502/503/504, else `HTTP_STATUS_ERROR` |
+| Connect or response timeout | `HttpTimeoutException` (`timeoutType()`) | `HTTP_TIMEOUT` |
+| Connection pool exhausted | `HttpTimeoutException` (`CONNECTION_POOL`) | `HTTP_CONNECTION_POOL_TIMEOUT` |
+| Connection refused, DNS, I/O, interrupted | `HttpConnectionException` | `HTTP_CONNECTION_FAILED` / `HTTP_INTERRUPTED` |
+| TLS failure | `HttpTlsException` | `HTTP_TLS_ERROR` |
+| Request cannot be built | `HttpRequestException` | `HTTP_REQUEST_SERIALIZATION_FAILED` / `HTTP_INVALID_URL` |
+| Response cannot be deserialized | `HttpResponseException` | `HTTP_RESPONSE_DESERIALIZATION_FAILED` |
 
 ```java
 try {
     client.post(url, payload, Result.class);
 } catch (HttpStatusException e) {
-    log.warn("rejected {}: {}", e.statusCode(), e.bodyAsString());
+    log.warn("rejected {}: {}", e.statusCode(), e.bodyAsString());   // body stays in the logs
 } catch (HttpClientException e) {
-    // timeout or connection failure
+    // timeout, connection or TLS failure, or a payload problem
 }
 ```
-Errors are never turned into `null` or swallowed.
+
+### Custom user message
+Each error code has a default `userMessage()`. To use your own for one call, pass it as the third argument. It changes only the message, never the code or the status:
+```java
+client.execute(request, SampleDto.class, "Failed to retrieve sample information");
+```
+Errors are never turned into `null` or swallowed. Which HTTP status your own API returns for them is decided in [`sdk-web`](../sdk-web/README.md).
 
 ## Retry (off by default)
 Set `maxRetries` above 0 to enable it. It only applies to idempotent methods (GET, PUT, DELETE) and to I/O errors or 502/503/504 responses, with a growing delay (`retryBackoff` x attempt). POST and PATCH are never retried, to avoid duplicate transactions.

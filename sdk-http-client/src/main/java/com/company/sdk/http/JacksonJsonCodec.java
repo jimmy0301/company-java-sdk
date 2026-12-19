@@ -22,7 +22,10 @@ public class JacksonJsonCodec implements JsonCodec {
         try {
             return mapper.writeValueAsString(value);
         } catch (JacksonException e) {
-            throw new HttpClientException("JSON serialization failed", e);
+            throw new HttpRequestException(
+                    HttpErrorCode.HTTP_REQUEST_SERIALIZATION_FAILED,
+                    "Failed to serialize " + value.getClass().getName() + " to JSON",
+                    e);
         }
     }
 
@@ -31,7 +34,7 @@ public class JacksonJsonCodec implements JsonCodec {
         try {
             return mapper.readValue(json, type);
         } catch (JacksonException e) {
-            throw new HttpClientException("JSON deserialization failed", e);
+            throw new HttpResponseException("Failed to deserialize response into " + type.getName(), e);
         }
     }
 }

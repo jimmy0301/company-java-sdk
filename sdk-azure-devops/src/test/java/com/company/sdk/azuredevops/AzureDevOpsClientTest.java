@@ -35,6 +35,8 @@ class AzureDevOpsClientTest {
     private final List<String> requests = new ArrayList<>();
     private final List<String> authHeaders = new ArrayList<>();
     private final List<String> bodies = new ArrayList<>();
+    private int forcedStatus;
+    private String forcedBody = "";
 
     @BeforeEach
     void start() throws IOException {
@@ -47,6 +49,10 @@ class AzureDevOpsClientTest {
             authHeaders.add(ex.getRequestHeaders().getFirst("Authorization"));
             String path = ex.getRequestURI().getRawPath();
             String q = ex.getRequestURI().getRawQuery() == null ? "" : ex.getRequestURI().getRawQuery();
+            if (forcedStatus != 0) {
+                reply(ex, forcedStatus, forcedBody);
+                return;
+            }
             String body = route(method, path, q);
             if (body == null) {
                 reply(ex, 404, "{\"message\":\"not found\"}");
@@ -262,9 +268,44 @@ class AzureDevOpsClientTest {
     }
 
     @Test
-    void missingFileThrowsStatusException() {
+    void missingFileThrowsAzureDevOpsException() {
         assertThatThrownBy(() -> client.repositories().fileContent("repo1", "/x", GitVersion.branch("main")))
-                .isInstanceOf(HttpStatusException.class);
+                .isInstanceOfSatisfying(AzureDevOpsException.class, e -> {
+                    assertThat(e.errorCode().code()).isEqualTo("ADO_NOT_FOUND");
+                    assertThat(e.downstreamStatusCode()).isEqualTo(404);
+                    assertThat(e.getCause()).isInstanceOf(HttpStatusException.class);
+                });
+    }
+
+    private AzureDevOpsException failWith(int status, String body) {
+        forcedStatus = status;
+        forcedBody = body;
+        return (AzureDevOpsException) org.junit.jupiter.api.Assertions.assertThrows(
+                AzureDevOpsException.class, () -> client.repositories().list());
+    }
+
+    @Test
+    void mapsStatusToErrorCodeAndKeepsAzureTextOutOfUserMessage() {
+        AzureDevOpsException e = failWith(
+                401, "{\"message\":\"TF400813: secret internal text\",\"typeKey\":\"UnauthorizedRequestException\",\"errorCode\":0}");
+        assertThat(e.errorCode().code()).isEqualTo("ADO_AUTH_FAILED");
+        assertThat(e.upstreamMessage()).contains("TF400813");
+        assertThat(e.upstreamType()).isEqualTo("UnauthorizedRequestException");
+        assertThat(e.userMessage()).doesNotContain("TF400813");
+        assertThat(failWith(403, "").errorCode().code()).isEqualTo("ADO_AUTH_FAILED");
+        assertThat(failWith(429, "").errorCode().code()).isEqualTo("ADO_RATE_LIMITED");
+        assertThat(failWith(500, "").errorCode().code()).isEqualTo("ADO_REQUEST_FAILED");
+        assertThat(failWith(503, "").downstreamStatusCode()).isEqualTo(503);
+    }
+
+    @Test
+    void toleratesNonJsonAndTruncatesLongMessages() {
+        AzureDevOpsException html = failWith(500, "<html>sign in</html>");
+        assertThat(html.upstreamMessage()).isNull();
+        assertThat(failWith(500, "{not json").upstreamMessage()).isNull();
+        String longText = "x".repeat(2000);
+        assertThat(failWith(400, "{\"message\":\"" + longText + "\"}").upstreamMessage())
+                .hasSize(500);
     }
 
     @Test

@@ -33,6 +33,8 @@
     <!-- aligned with Spring Boot 4.2.0's jackson-bom (Jackson 3, package tools.jackson) -->
     <lombok.version>1.18.48</lombok.version>
     <jackson.version>3.1.8</jackson.version>
+    <!-- Jackson 3 still uses the com.fasterxml.jackson.annotation package, versioned 2.x -->
+    <jackson-annotations.version>2.21</jackson-annotations.version>
     <spring-boot.version>4.2.0</spring-boot.version>
   </properties>
 
@@ -64,6 +66,11 @@
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-api</artifactId>
         <version>${slf4j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-annotations</artifactId>
+        <version>${jackson-annotations.version}</version>
       </dependency>
       <dependency>
         <groupId>tools.jackson.core</groupId>

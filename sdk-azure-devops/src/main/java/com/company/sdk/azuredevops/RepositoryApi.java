@@ -42,7 +42,7 @@ public class RepositoryApi {
                 .value();
     }
 
-    /** Raw bytes of a file at the given version. Throws {@code HttpStatusException} (404) if it does not exist. */
+    /** Raw bytes of a file at the given version. Throws {@link AzureDevOpsException} (404) if it does not exist. */
     public byte[] fileContent(String repository, String path, GitVersion version) {
         Map<String, String> q = query("path", path, "$format", "octetStream");
         q.putAll(versionQuery("versionDescriptor.version", "versionDescriptor.versionType", version));

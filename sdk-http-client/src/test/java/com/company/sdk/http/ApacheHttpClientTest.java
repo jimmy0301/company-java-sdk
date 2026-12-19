@@ -136,6 +136,64 @@ class ApacheHttpClientTest {
     }
 
     @Test
+    void statusErrorCodesFollowDownstreamStatus() {
+        assertThatThrownBy(() -> client.get(url("/always503"), String.class))
+                .isInstanceOfSatisfying(HttpStatusException.class, e -> {
+                    assertThat(e.errorCode().code()).isEqualTo("HTTP_SERVICE_UNAVAILABLE");
+                    assertThat(e.downstreamStatusCode()).isEqualTo(503);
+                    assertThat(e.userMessage()).isEqualTo("Downstream service is unavailable");
+                });
+        assertThatThrownBy(() -> client.get(url("/error"), String.class))
+                .isInstanceOfSatisfying(HttpStatusException.class, e -> {
+                    assertThat(e.errorCode().code()).isEqualTo("HTTP_STATUS_ERROR");
+                    // downstream body stays out of both messages
+                    assertThat(e.userMessage()).doesNotContain("E42");
+                    assertThat(e.getMessage()).doesNotContain("E42");
+                });
+    }
+
+    @Test
+    void customErrorMessageReplacesUserMessageOnly() {
+        assertThatThrownBy(() -> client.execute(HttpRequest.get(url("/always503")).build(), String.class, "Cannot load sample"))
+                .isInstanceOfSatisfying(HttpStatusException.class, e -> {
+                    assertThat(e.userMessage()).isEqualTo("Cannot load sample");
+                    assertThat(e.errorCode().code()).isEqualTo("HTTP_SERVICE_UNAVAILABLE");
+                    assertThat(e.statusCode()).isEqualTo(503);
+                    assertThat(e.getMessage()).contains("returned HTTP 503");
+                });
+        HttpRequest slow = HttpRequest.get(url("/slow")).responseTimeout(Duration.ofMillis(100)).build();
+        assertThatThrownBy(() -> client.execute(slow, String.class, "Too slow"))
+                .isInstanceOfSatisfying(HttpTimeoutException.class, e -> {
+                    assertThat(e.userMessage()).isEqualTo("Too slow");
+                    assertThat(e.timeoutType()).isEqualTo(HttpTimeoutException.TimeoutType.RESPONSE);
+                    assertThat(e.errorCode().code()).isEqualTo("HTTP_TIMEOUT");
+                });
+    }
+
+    @Test
+    void technicalMessageOmitsQueryString() {
+        assertThatThrownBy(() -> client.execute(HttpRequest.get(url("/error")).query("key", "S3CRET").build(), String.class))
+                .satisfies(e -> assertThat(e.getMessage()).contains("/error").doesNotContain("S3CRET").doesNotContain("key="));
+    }
+
+    @Test
+    void connectionRefusedIsConnectionException() {
+        server.stop(0);
+        assertThatThrownBy(() -> client.get(url("/echo"), String.class))
+                .isInstanceOfSatisfying(HttpConnectionException.class, e -> {
+                    assertThat(e.errorCode().code()).isEqualTo("HTTP_CONNECTION_FAILED");
+                    assertThat(e.downstreamStatusCode()).isNull();
+                });
+    }
+
+    @Test
+    void invalidJsonResponseIsResponseException() {
+        assertThatThrownBy(() -> client.get(url("/echo"), java.util.Map.class))
+                .isInstanceOfSatisfying(HttpResponseException.class,
+                        e -> assertThat(e.errorCode().code()).isEqualTo("HTTP_RESPONSE_DESERIALIZATION_FAILED"));
+    }
+
+    @Test
     void retryIsOffByDefault() {
         assertThatThrownBy(() -> client.get(url("/always503"), String.class)).isInstanceOf(HttpStatusException.class);
         assertThat(hits.get()).isEqualTo(1);

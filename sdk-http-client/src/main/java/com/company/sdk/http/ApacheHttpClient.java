@@ -1,6 +1,7 @@
 package com.company.sdk.http;
 
 import java.io.IOException;
+import javax.net.ssl.SSLException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -77,9 +78,16 @@ public class ApacheHttpClient implements HttpClient {
     }
 
     @Override
-    public <T> HttpResponse<T> execute(HttpRequest request, Class<T> responseType) {
-        HttpResponse<byte[]> raw = executeRaw(request);
-        return new HttpResponse<>(raw.statusCode(), raw.headers(), convert(raw.body(), responseType));
+    public <T> HttpResponse<T> execute(HttpRequest request, Class<T> responseType, String customErrorMessage) {
+        try {
+            HttpResponse<byte[]> raw = executeRaw(request);
+            return new HttpResponse<>(raw.statusCode(), raw.headers(), convert(raw.body(), responseType));
+        } catch (HttpClientException e) {
+            if (customErrorMessage == null || customErrorMessage.isBlank()) {
+                throw e;
+            }
+            throw e.withUserMessage(customErrorMessage);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -118,7 +126,7 @@ public class ApacheHttpClient implements HttpClient {
             interceptors.get(i).afterResponse(request, response, elapsed);
         }
         if (!response.isSuccessful()) {
-            throw new HttpStatusException(response);
+            throw new HttpStatusException(response, describe(request), null);
         }
         return response;
     }
@@ -133,7 +141,7 @@ public class ApacheHttpClient implements HttpClient {
                     continue;
                 }
                 return r;
-            } catch (HttpClientException e) {
+            } catch (HttpTransportException e) {
                 if (attempt >= maxAttempts || Thread.currentThread().isInterrupted()) {
                     throw e;
                 }
@@ -162,18 +170,30 @@ public class ApacheHttpClient implements HttpClient {
                 return new HttpResponse<>(response.getCode(), headers, body);
             });
         } catch (IOException e) {
-            String msg = request.method() + " " + request.url() + " failed";
-            if (isTimeout(e)) {
-                throw new HttpTimeoutException(msg + ": timeout", e);
+            String msg = describe(request) + " failed";
+            if (e instanceof ConnectionRequestTimeoutException) {
+                throw new HttpTimeoutException(
+                        HttpTimeoutException.TimeoutType.CONNECTION_POOL, msg + ": connection pool timeout", e);
             }
-            throw new HttpClientException(msg, e);
+            if (e instanceof ConnectTimeoutException) {
+                throw new HttpTimeoutException(HttpTimeoutException.TimeoutType.CONNECT, msg + ": connect timeout", e);
+            }
+            if (e instanceof SocketTimeoutException) {
+                throw new HttpTimeoutException(
+                        HttpTimeoutException.TimeoutType.RESPONSE, msg + ": response timeout", e);
+            }
+            if (e instanceof SSLException) {
+                throw new HttpTlsException(msg + ": TLS failure", e);
+            }
+            throw new HttpConnectionException(msg + ": " + e.getClass().getSimpleName(), e);
         }
     }
 
-    private static boolean isTimeout(IOException e) {
-        return e instanceof SocketTimeoutException
-                || e instanceof ConnectTimeoutException
-                || e instanceof ConnectionRequestTimeoutException;
+    /** "GET https://host/path": method and URL without the query string, which may carry secrets. */
+    private static String describe(HttpRequest request) {
+        String url = request.url();
+        int q = url.indexOf('?');
+        return request.method() + " " + (q < 0 ? url : url.substring(0, q));
     }
 
     private static URI buildUri(HttpRequest request) {
@@ -182,7 +202,8 @@ public class ApacheHttpClient implements HttpClient {
             request.query().forEach((name, values) -> values.forEach(v -> b.addParameter(name, v)));
             return b.build();
         } catch (URISyntaxException e) {
-            throw new HttpClientException("Invalid URL: " + request.url(), e);
+            throw new HttpRequestException(
+                    HttpErrorCode.HTTP_INVALID_URL, "Invalid URL for " + describe(request), e);
         }
     }
 
@@ -191,7 +212,7 @@ public class ApacheHttpClient implements HttpClient {
             Thread.sleep(config.retryBackoff().toMillis() * attempt);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new HttpClientException("interrupted during retry backoff", e);
+            throw HttpConnectionException.interrupted("interrupted during retry backoff", e);
         }
     }
 
@@ -204,7 +225,7 @@ public class ApacheHttpClient implements HttpClient {
         try {
             client.close();
         } catch (IOException e) {
-            throw new HttpClientException("failed to close client", e);
+            throw new HttpConnectionException("failed to close client", e);
         }
     }
 }
