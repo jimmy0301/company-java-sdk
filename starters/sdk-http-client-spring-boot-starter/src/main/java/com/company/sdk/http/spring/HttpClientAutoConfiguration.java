@@ -44,7 +44,7 @@ public class HttpClientAutoConfiguration {
                 p.getRetryBackoff());
         List<HttpInterceptor> interceptors = new ArrayList<>();
         if (p.getLogging().isEnabled()) {
-            interceptors.add(new LoggingInterceptor());
+            interceptors.add(new LoggingInterceptor(p.getLogging().isRequestBody(), p.getLogging().getMaxBodyLength(), p.getLogging().getMaskFields()));
         }
         userInterceptors.orderedStream().forEach(interceptors::add);
         return new ApacheHttpClient(config, interceptors, codec);

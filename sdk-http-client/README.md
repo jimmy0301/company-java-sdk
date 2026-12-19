@@ -96,7 +96,7 @@ Errors are never turned into `null` or swallowed. Which HTTP status your own API
 Set `maxRetries` above 0 to enable it. It only applies to idempotent methods (GET, PUT, DELETE) and to I/O errors or 502/503/504 responses, with a growing delay (`retryBackoff` x attempt). POST and PATCH are never retried, to avoid duplicate transactions.
 
 ## Interceptors
-Implement `HttpInterceptor` to add headers (e.g. a correlation ID) or record metrics. `LoggingInterceptor` logs method, URL, status and elapsed time only, never headers or bodies.
+Implement `HttpInterceptor` to add headers (e.g. a correlation ID) or record metrics. `LoggingInterceptor` logs method, URL, status and elapsed time, never headers. Request bodies are logged only if you opt in with `new LoggingInterceptor(true, 1024)`, or `new LoggingInterceptor(true, 1024, List.of("idNumber"))` to mask more field names (DEBUG level, text content only, cut to the given length, values of fields named like `password` or `token` masked; other sensitive data is not detected).
 ```java
 HttpInterceptor correlation = new HttpInterceptor() {
     @Override public HttpRequest beforeRequest(HttpRequest r) {

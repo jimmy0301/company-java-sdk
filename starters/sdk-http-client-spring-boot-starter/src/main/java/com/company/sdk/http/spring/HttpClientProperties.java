@@ -25,5 +25,11 @@ public class HttpClientProperties {
     @Setter
     public static class Logging {
         private boolean enabled = true;
+        /** Also log request bodies at DEBUG, with sensitive fields masked. Off by default. */
+        private boolean requestBody = false;
+        /** Longest request body (in characters) that is logged; the rest is cut. */
+        private int maxBodyLength = 1024;
+        /** Extra field names to mask in logged bodies, on top of the built-in ones (password, token...). */
+        private java.util.List<String> maskFields = new java.util.ArrayList<>();
     }
 }
